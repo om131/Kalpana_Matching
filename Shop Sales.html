@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shop Sales">
+<title>Shop Sales</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17211e;--mute:#66726e;--line:#dfe5e2;--acc:#0f6b5c;--accink:#fff;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101615;--card:#1a2221;--ink:#e8efec;--mute:#93a29d;--line:#2b3735;--acc:#3fb8a2;--accink:#06201b;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101615;--card:#1a2221;--ink:#e8efec;--mute:#93a29d;--line:#2b3735;--acc:#3fb8a2;--accink:#06201b;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"Avenir Next",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:0 14px 120px;max-width:560px;margin:0 auto}
+h1{font-size:22px;margin:16px 0 2px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.row{display:flex;gap:8px}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:12px 14px;border-radius:10px;font-weight:600;flex:1;text-align:center;cursor:pointer}
+button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+button.bad{color:var(--bad)}
+input,select{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:46px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+.day{display:flex;justify-content:space-between;font-weight:700;margin:18px 2px 6px;font-size:14px;color:var(--mute)}
+.item{display:flex;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:6px;cursor:pointer}
+.item .t{font-weight:600}.item .m{font-size:13px;color:var(--mute)}
+.item .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{text-align:center;color:var(--mute);padding:40px 10px;border:1px dashed var(--line);border-radius:12px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+.bar .row{max-width:560px;margin:0 auto}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:20}
+.sheet.on{display:flex}
+.panel{background:var(--bg);width:100%;max-width:560px;margin:0 auto;max-height:92%;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom,0px))}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tot{font-size:20px;font-weight:700;margin:12px 0;font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:30}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e0a100;margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<h1>Shop Sales<span id="dirty" class="dot" style="display:none"></span></h1>
+<p class="sub" id="status">No file loaded. Load your Excel file or start a new list.</p>
+
+<div class="row">
+  <button class="pri" onclick="document.getElementById('file').click()">Load Excel</button>
+  <button onclick="resetAll()">Start new</button>
+</div>
+<input type="file" id="file" accept=".xlsx,.xls" hidden>
+
+<div class="stats">
+  <div class="stat"><b id="sToday">$0.00</b><span>Today’s sales</span></div>
+  <div class="stat"><b id="sAll">$0.00</b><span id="sAllL">All entries</span></div>
+</div>
+<input id="q" type="search" placeholder="Search product, invoice, salesperson" oninput="render()">
+<div id="list"></div>
+
+<div class="bar"><div class="row">
+  <button class="pri" onclick="openForm(-1)">Add sale</button>
+  <button onclick="exportX()">Export Excel</button>
+</div></div>
+
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeForm()">
+ <div class="panel">
+  <div style="font-weight:700;font-size:18px" id="fTitle">Add sale</div>
+  <div class="g2">
+   <div><label>Date</label><input type="date" id="fDate"></div>
+   <div><label>Invoice No</label><input id="fInv"></div>
+  </div>
+  <label>Product</label><input id="fProd" list="prods" autocomplete="off" oninput="autofill()">
+  <datalist id="prods"></datalist>
+  <div class="g2">
+   <div><label>Category</label><select id="fCat"></select></div>
+   <div><label>Payment</label><select id="fPay"></select></div>
+  </div>
+  <div class="g2">
+   <div><label>Qty</label><input type="number" id="fQty" inputmode="numeric" min="1" value="1" oninput="calc()"></div>
+   <div><label>Unit price ($)</label><input type="number" id="fPrice" inputmode="decimal" step="0.01" min="0" oninput="calc()"></div>
+  </div>
+  <div class="g2">
+   <div><label>Salesperson</label><input id="fStaff" list="staffs"><datalist id="staffs"></datalist></div>
+   <div><label>Notes</label><input id="fNotes"></div>
+  </div>
+  <div class="tot">Total: <span id="fTot">$0.00</span></div>
+  <div class="row">
+   <button class="bad" id="fDel" onclick="delRow()">Delete</button>
+   <button onclick="closeForm()">Cancel</button>
+   <button class="pri" onclick="saveRow()">Save</button>
+  </div>
+ </div>
+</div>
+<div id="toast"></div>
+
+<script>
+var CATS=["Grocery","Dairy","Beverage","Personal Care","Household","Bakery"];
+var PAYS=["Cash","Card","E-Wallet"];
+var rows=[],editing=-1,dirty=false,fileName="shop_daily_sales.xlsx",KEY="shopSales_v1";
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function money(n){return "$"+(Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function ymd(d){var y=d.getFullYear(),m=d.getMonth()+1,x=d.getDate();return y+"-"+(m<10?"0"+m:m)+"-"+(x<10?"0"+x:x)}
+function today(){return ymd(new Date())}
+function toast(t){var e=$("toast");e.textContent=t;e.style.display="block";setTimeout(function(){e.style.display="none"},2200)}
+function setDirty(v){dirty=v;$("dirty").style.display=v?"inline-block":"none"}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify({rows:rows,fileName:fileName}))}catch(e){}}
+function restore(){try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&s.rows&&s.rows.length){rows=s.rows;fileName=s.fileName||fileName;$("status").textContent="Restored "+rows.length+" entries saved on this device. Export to keep them in Excel.";setDirty(true)}}catch(e){}}
+
+function fill(sel,arr){sel.innerHTML=arr.map(function(v){return "<option>"+esc(v)+"</option>"}).join("")}
+function lists(){
+  var cats=CATS.slice(),pays=PAYS.slice();
+  rows.forEach(function(r){if(r.category&&cats.indexOf(r.category)<0)cats.push(r.category);if(r.payment&&pays.indexOf(r.payment)<0)pays.push(r.payment)});
+  fill($("fCat"),cats);fill($("fPay"),pays);
+  var seen={},p="",s="",ss={};
+  rows.slice().reverse().forEach(function(r){if(r.product&&!seen[r.product]){seen[r.product]=1;p+="<option value=\""+esc(r.product)+"\">"}if(r.staff&&!ss[r.staff]){ss[r.staff]=1;s+="<option value=\""+esc(r.staff)+"\">"}});
+  $("prods").innerHTML=p;$("staffs").innerHTML=s;
+}
+function autofill(){
+  var n=$("fProd").value,m=null;
+  for(var i=rows.length-1;i>=0;i--){if(rows[i].product===n){m=rows[i];break}}
+  if(m&&editing<0){$("fCat").value=m.category;$("fPrice").value=m.price;calc()}
+}
+function calc(){$("fTot").textContent=money((+$("fQty").value||0)*(+$("fPrice").value||0))}
+function nextInv(){
+  var max=1000;rows.forEach(function(r){var m=/(\d+)\s*$/.exec(r.inv||"");if(m&&+m[1]>max)max=+m[1]});
+  return "INV-"+(max+1);
+}
+function openForm(i){
+  editing=i;lists();var r=i>=0?rows[i]:null;
+  $("fTitle").textContent=r?"Edit sale":"Add sale";
+  $("fDel").style.display=r?"block":"none";
+  $("fDate").value=r?r.date:today();
+  $("fInv").value=r?r.inv:nextInv();
+  $("fProd").value=r?r.product:"";
+  $("fCat").value=r?r.category:CATS[0];
+  $("fPay").value=r?r.payment:PAYS[0];
+  $("fQty").value=r?r.qty:1;
+  $("fPrice").value=r?r.price:"";
+  $("fStaff").value=r?r.staff:(rows.length?rows[rows.length-1].staff:"");
+  $("fNotes").value=r?r.notes:"";
+  calc();$("sheet").classList.add("on");
+}
+function closeForm(){$("sheet").classList.remove("on")}
+function saveRow(){
+  var r={date:$("fDate").value,inv:$("fInv").value.trim(),product:$("fProd").value.trim(),category:$("fCat").value,qty:+$("fQty").value,price:+$("fPrice").value,payment:$("fPay").value,staff:$("fStaff").value.trim(),notes:$("fNotes").value.trim()};
+  if(!r.date||!r.product||!(r.qty>0)||isNaN(r.price)||$("fPrice").value===""){toast("Enter date, product, quantity and price");return}
+  if(editing>=0)rows[editing]=r;else rows.push(r);
+  closeForm();setDirty(true);persist();render();toast("Saved")
+}
+function delRow(){if(editing>=0&&confirm("Delete this sale?")){rows.splice(editing,1);closeForm();setDirty(true);persist();render()}}
+function resetAll(){if(rows.length&&!confirm("Clear all entries on screen? Export first if you need them."))return;rows=[];fileName="shop_daily_sales.xlsx";setDirty(false);persist();$("status").textContent="New list. Tap Add sale to begin.";render()}
+
+function render(){
+  var q=$("q").value.toLowerCase(),t=today(),tt=0,all=0;
+  rows.forEach(function(r){var v=r.qty*r.price;all+=v;if(r.date===t)tt+=v});
+  $("sToday").textContent=money(tt);$("sAll").textContent=money(all);$("sAllL").textContent="All "+rows.length+" entries";
+  var idx=rows.map(function(r,i){return i}).filter(function(i){var r=rows[i];return !q||(r.product+" "+r.inv+" "+r.staff+" "+r.category).toLowerCase().indexOf(q)>=0});
+  idx.sort(function(a,b){return rows[a].date<rows[b].date?1:rows[a].date>rows[b].date?-1:b-a});
+  if(!idx.length){$("list").innerHTML="<div class=\"empty\">"+(rows.length?"No matches.":"No sales yet. Tap Add sale or Load Excel.")+"</div>";return}
+  var h="",cur="",sums={};
+  idx.forEach(function(i){sums[rows[i].date]=(sums[rows[i].date]||0)+rows[i].qty*rows[i].price});
+  idx.forEach(function(i){var r=rows[i];
+    if(r.date!==cur){cur=r.date;h+="<div class=\"day\"><span>"+esc(cur)+"</span><span>"+money(sums[cur])+"</span></div>"}
+    h+="<div class=\"item\" onclick=\"openForm("+i+")\"><div><div class=\"t\">"+esc(r.product)+" × "+r.qty+"</div><div class=\"m\">"+esc(r.inv)+" · "+esc(r.payment)+(r.staff?" · "+esc(r.staff):"")+"</div></div><div class=\"a\">"+money(r.qty*r.price)+"</div></div>"});
+  $("list").innerHTML=h;
+}
+
+$("file").addEventListener("change",function(e){
+  var f=e.target.files[0];if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{
+      var wb=XLSX.read(new Uint8Array(rd.result),{type:"array",cellDates:true});
+      var ws=wb.Sheets["Sales"]||wb.Sheets[wb.SheetNames[0]];
+      var data=XLSX.utils.sheet_to_json(ws,{defval:""});
+      var out=[];
+      data.forEach(function(o){
+        var d=o["Date"];if(!d)return;
+        var ds=d instanceof Date?ymd(d):String(d).slice(0,10);
+        var prod=String(o["Product"]||"").trim();if(!prod)return;
+        out.push({date:ds,inv:String(o["Invoice No"]||""),product:prod,category:String(o["Category"]||""),qty:+o["Qty"]||0,price:+o["Unit Price"]||0,payment:String(o["Payment"]||""),staff:String(o["Salesperson"]||""),notes:String(o["Notes"]||"")});
+      });
+      rows=out;fileName=f.name.replace(/\.xls$/i,".xlsx");
+      $("status").textContent="Loaded "+f.name+" ("+rows.length+" entries). Everything stays on your device.";
+      setDirty(false);persist();render();toast("Loaded "+rows.length+" entries");
+    }catch(err){toast("Could not read that file. Use the .xlsx from the template.")}
+    e.target.value="";
+  };
+  rd.readAsArrayBuffer(f);
+});
+
+function exportX(){
+  if(!rows.length){toast("Nothing to export yet");return}
+  var sorted=rows.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+  var aoa=[["Date","Invoice No","Product","Category","Qty","Unit Price","Total","Payment","Salesperson","Notes"]];
+  sorted.forEach(function(r,i){var p=r.date.split("-"),n=i+2;
+    aoa.push([new Date(+p[0],+p[1]-1,+p[2]),r.inv,r.product,r.category,r.qty,r.price,{t:"n",f:"E"+n+"*F"+n,v:r.qty*r.price},r.payment,r.staff,r.notes])});
+  var ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true});
+  for(var i=2;i<=aoa.length;i++){ws["A"+i].z="yyyy-mm-dd";ws["F"+i].z="$#,##0.00";ws["G"+i].z="$#,##0.00"}
+  ws["!cols"]=[12,12,22,15,7,11,12,11,13,30].map(function(w){return{wch:w}});
+  ws["!autofilter"]={ref:"A1:J"+aoa.length};
+  var dates=[];sorted.forEach(function(r){if(dates.indexOf(r.date)<0)dates.push(r.date)});
+  var sa=[["Date","Transactions","Total Sales"]];
+  dates.forEach(function(d,i){var p=d.split("-"),n=i+2,tot=0,c=0;sorted.forEach(function(r){if(r.date===d){c++;tot+=r.qty*r.price}});
+    sa.push([new Date(+p[0],+p[1]-1,+p[2]),{t:"n",f:"COUNTIF(Sales!$A$2:$A$5000,A"+n+")",v:c},{t:"n",f:"SUMIFS(Sales!$G$2:$G$5000,Sales!$A$2:$A$5000,A"+n+")",v:tot}])});
+  var ss=XLSX.utils.aoa_to_sheet(sa,{cellDates:true});
+  for(var j=2;j<=sa.length;j++){ss["A"+j].z="yyyy-mm-dd";ss["C"+j].z="$#,##0.00"}
+  ss["!cols"]=[{wch:14},{wch:14},{wch:14}];
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Sales");XLSX.utils.book_append_sheet(wb,ss,"Summary");
+  var buf=XLSX.write(wb,{bookType:"xlsx",type:"array",cellDates:true});
+  var type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  var file=new File([buf],fileName,{type:type});
+  function done(){setDirty(false);toast("Exported")}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).then(done).catch(function(e){if(e&&e.name!=="AbortError")dl()});
+  }else dl();
+  function dl(){var a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=fileName;document.body.appendChild(a);a.click();a.remove();done()}
+}
+window.addEventListener("beforeunload",function(e){if(dirty){e.preventDefault();e.returnValue=""}});
+restore();render();
+</script>
+</body>
+</html>
